@@ -1,0 +1,4 @@
+KISSAI SCHOOL backup manifest
+Generated at: 2026-05-17 13:40:14
+Database: lycol_db
+Host: 127.0.0.1:3309

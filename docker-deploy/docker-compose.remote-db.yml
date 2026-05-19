@@ -1,0 +1,96 @@
+version: '3.8'
+
+services:
+  # ========================================
+  # REDIS - Cache & Session Storage
+  # ========================================
+  redis:
+    image: redis:7-alpine
+    container_name: lycol_redis_remote
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --requirepass lycol_redis_secure_2026
+    volumes:
+      - redis_data:/data
+    networks:
+      - lycol_network_remote
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    environment:
+      - TZ=Africa/Douala
+
+  # ========================================
+  # PHP-FPM - Application Server
+  # ========================================
+  php:
+    build:
+      context: ./php
+      dockerfile: Dockerfile
+    container_name: lycol_php_remote
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - ../:/var/www/html
+      - ./php/php.ini:/usr/local/etc/php/php.ini
+      - ./php/www.conf:/usr/local/etc/php-fpm.d/www.conf
+    networks:
+      - lycol_network_remote
+    environment:
+      # EXTERNAL DATABASE - Modify these values for your remote database
+      - DB_HOST=${REMOTE_DB_HOST:-db.example.com}
+      - DB_PORT=${REMOTE_DB_PORT:-3306}
+      - DB_USER=${REMOTE_DB_USER:-lycol_user}
+      - DB_PASS=${REMOTE_DB_PASS:-Bateau123}
+      - DB_NAME=${REMOTE_DB_NAME:-lycol_db}
+      # Local Redis
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=lycol_redis_secure_2026
+      - PHP_ENV=production
+      - TZ=Africa/Douala
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php-fpm", "-v"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========================================
+  # NGINX - Web Server (Reverse Proxy)
+  # ========================================
+  nginx:
+    image: nginx:stable-alpine
+    container_name: lycol_nginx_remote
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ../:/var/www/html
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./nginx/conf.d:/etc/nginx/conf.d
+      - ./nginx/ssl:/etc/nginx/ssl
+    networks:
+      - lycol_network_remote
+    environment:
+      - TZ=Africa/Douala
+    depends_on:
+      - php
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  redis_data:
+    driver: local
+
+networks:
+  lycol_network_remote:
+    driver: bridge

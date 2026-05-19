@@ -1,0 +1,132 @@
+version: '3.8'
+
+services:
+  # ========================================
+  # REDIS - Cache & Session Storage
+  # ========================================
+  redis:
+    image: redis:7-alpine
+    container_name: lycol_redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --requirepass lycol_redis_secure_2026
+    volumes:
+      - redis_data:/data
+    networks:
+      - lycol_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    environment:
+      - TZ=Africa/Douala
+
+  # ========================================
+  # MARIADB - Internal Database (Default)
+  # ========================================
+  mariadb:
+    image: mariadb:11.0
+    container_name: lycol_mariadb
+    restart: unless-stopped
+    ports:
+      - "3309:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: root_lycol_2026
+      MYSQL_DATABASE: lycol_db
+      MYSQL_USER: lycol_user
+      MYSQL_PASSWORD: Bateau123
+      MYSQL_CHARSET: utf8mb4
+      TZ: Africa/Douala
+    volumes:
+      - mariadb_data:/var/lib/mysql
+      - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./mariadb.conf:/etc/mysql/conf.d/mariadb.conf
+    networks:
+      - lycol_network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "lycol_user", "-pBateau123"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    command: 
+      - '--default-authentication-plugin=mysql_native_password'
+      - '--character-set-server=utf8mb4'
+      - '--collation-server=utf8mb4_unicode_ci'
+      - '--max_connections=1000'
+      - '--max_allowed_packet=256M'
+
+  # ========================================
+  # PHP-FPM - Application Server
+  # ========================================
+  php:
+    build:
+      context: ./php
+      dockerfile: Dockerfile
+    container_name: lycol_php
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - ../:/var/www/html
+      - ./php/php.ini:/usr/local/etc/php/php.ini
+      - ./php/www.conf:/usr/local/etc/php-fpm.d/www.conf
+    networks:
+      - lycol_network
+    environment:
+      - DB_HOST=mariadb
+      - DB_PORT=3306
+      - DB_USER=lycol_user
+      - DB_PASS=Bateau123
+      - DB_NAME=lycol_db
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=lycol_redis_secure_2026
+      - PHP_ENV=production
+      - TZ=Africa/Douala
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php-fpm", "-v"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========================================
+  # NGINX - Web Server (Reverse Proxy)
+  # ========================================
+  nginx:
+    image: nginx:stable-alpine
+    container_name: lycol_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ../:/var/www/html
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./nginx/conf.d:/etc/nginx/conf.d
+      - ./nginx/ssl:/etc/nginx/ssl
+    networks:
+      - lycol_network
+    environment:
+      - TZ=Africa/Douala
+    depends_on:
+      - php
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  mariadb_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  lycol_network:
+    driver: bridge

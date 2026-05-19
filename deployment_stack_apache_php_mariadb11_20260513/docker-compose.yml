@@ -1,0 +1,93 @@
+services:
+  apache:
+    build:
+      context: .
+      dockerfile: apache/Dockerfile
+    container_name: lycol_apache_m11
+    ports:
+      - "8082:80"
+    volumes:
+      - ../:/var/www/html
+    depends_on:
+      php:
+        condition: service_started
+    networks:
+      - lycol_shared_net
+    restart: unless-stopped
+
+  php:
+    build:
+      context: .
+      dockerfile: php/Dockerfile
+    container_name: lycol_php_m11
+    working_dir: /var/www/html
+    environment:
+      CI_ENVIRONMENT: development
+      app.baseURL: http://localhost:8080/
+      database.default.hostname: db
+      database.default.port: 3306
+      database.default.database: lycol_db
+      database.default.username: lycol_user
+      database.default.password: Bateau123
+    volumes:
+      - ../:/var/www/html
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "mkdir -p writable/cache writable/logs writable/session writable/uploads
+      && chown -R www-data:www-data writable || true
+      && php spark serve --host 0.0.0.0 --port 8080"
+    networks:
+      - lycol_shared_net
+    restart: unless-stopped
+
+  db:
+    image: mariadb:12
+    container_name: lycol_db
+    environment:
+      MARIADB_ROOT_PASSWORD: root_lycol_2026
+      MARIADB_DATABASE: lycol_db
+      MARIADB_USER: lycol_user
+      MARIADB_PASSWORD: Bateau123
+    ports:
+      - "3309:3306"
+    volumes:
+      - db_data_m11:/var/lib/mysql
+      - ./initdb/01-lycol-full.sql:/docker-entrypoint-initdb.d/01-lycol-full.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    networks:
+      - lycol_shared_net
+    restart: unless-stopped
+
+  phpmyadmin:
+    image: phpmyadmin:5
+    container_name: lycol_phpmyadmin_m11
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+      PMA_USER: lycol_user
+      PMA_PASSWORD: Bateau123
+    ports:
+      - "8081:80"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - lycol_shared_net
+    restart: unless-stopped
+
+volumes:
+  db_data_m11:
+
+networks:
+  lycol_shared_net:
+    name: lycol_shared_net
+    driver: bridge

@@ -1,0 +1,147 @@
+<?= $this->extend('admin/layout') ?>
+
+<?= $this->section('styles') ?>
+<style>
+    .rp-shell{display:flex;flex-direction:column;gap:1.35rem;margin-bottom:2rem}
+    .rp-hero{background:linear-gradient(135deg,#5b2c6f 0%,#8e44ad 56%,#b36ad6 100%);border-radius:18px;box-shadow:0 18px 42px rgba(91,44,111,.27);color:#fff;padding:1.9rem 2.1rem 1.6rem;position:relative;overflow:hidden}
+    .rp-hero::before{content:'';position:absolute;top:-70px;right:-55px;width:280px;height:280px;border-radius:50%;background:rgba(255,255,255,.06)}
+    .rp-hero::after{content:'';position:absolute;bottom:-70px;left:-35px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.04)}
+    .rp-hero .eyebrow{font-size:.68rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;opacity:.78;margin-bottom:.5rem}
+    .rp-hero .htitle{font-size:1.72rem;font-weight:800;line-height:1.25;margin:0 0 .45rem;color:#fff}
+    .rp-hero .hsubtitle{font-size:.87rem;line-height:1.6;margin:0;color:rgba(255,255,255,.88);max-width:46rem}
+
+    .rp-card{background:#fff;border-radius:14px;box-shadow:0 2px 14px rgba(0,0,0,.06);overflow:hidden}
+    .rp-card-hdr{padding:.9rem 1.2rem;border-bottom:1px solid #f1f1f1;background:#fcf8ff;display:flex;justify-content:space-between;align-items:center}
+    .rp-card-title{font-size:.92rem;font-weight:700;color:#363636;display:flex;gap:.5rem;align-items:center}
+    .rp-card-title .b{width:28px;height:28px;border-radius:7px;background:linear-gradient(135deg,#5b2c6f,#8e44ad);display:flex;align-items:center;justify-content:center;color:#fff;font-size:.75rem}
+    .rp-card-body{padding:1.2rem}
+
+    .frm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
+    @media(max-width:860px){.frm-grid{grid-template-columns:1fr}}
+
+    .label{font-size:.74rem;text-transform:uppercase;letter-spacing:.04em;color:#6d6d6d}
+    .input,.select select{border-radius:8px}
+    .btn-main{background:linear-gradient(135deg,#5b2c6f,#8e44ad);color:#fff;border:none;border-radius:8px;font-weight:700}
+
+    .pro-table{width:100%;border-collapse:collapse}
+    .pro-table thead th{padding:.7rem .9rem;font-size:.69rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#888;border-bottom:2px solid #f1f1f1;white-space:nowrap}
+    .pro-table tbody td{padding:.82rem .9rem;font-size:.87rem;border-bottom:1px solid #f4f4f4;vertical-align:middle}
+    .pro-table tbody tr:hover td{background:#faf5ff}
+    .pro-table tbody tr:last-child td{border-bottom:none}
+</style>
+<?= $this->endSection() ?>
+
+<?= $this->section('content') ?>
+<div class="rp-shell">
+    <nav class="breadcrumb" aria-label="breadcrumbs">
+        <ul>
+            <li><a href="<?= base_url('admin/dashboard') ?>">Dashboard</a></li>
+            <li><a href="<?= base_url('admin/examens') ?>">Examens</a></li>
+            <li class="is-active"><a href="#" aria-current="page">Bulletins de Notes</a></li>
+        </ul>
+    </nav>
+
+    <section class="rp-hero">
+        <div class="columns is-vcentered is-variable is-5">
+            <div class="column is-8">
+                <p class="eyebrow"><i class="fas fa-file-alt" style="margin-right:6px;"></i>Module Examens</p>
+                <h1 class="htitle">Bulletins de Notes</h1>
+                <p class="hsubtitle">Générez, recalculez et exportez les bulletins de façon fiable, par classe, période et année académique.</p>
+            </div>
+            <div class="column is-4 has-text-right-desktop">
+                <span class="tag is-light" style="border-radius:20px;font-weight:700;"><?= esc($filters['academic_year'] ?? $current_academic_year ?? '—') ?></span>
+            </div>
+        </div>
+    </section>
+
+    <div class="rp-card">
+        <div class="rp-card-hdr"><div class="rp-card-title"><span class="b"><i class="fas fa-cogs"></i></span>Paramètres de Génération</div></div>
+        <div class="rp-card-body">
+            <form action="<?= base_url('admin/examens/report-cards/generate') ?>" method="post">
+                <?= csrf_field() ?>
+                <div class="frm-grid">
+                    <div class="field"><label class="label">Année académique</label><div class="control"><div class="select is-fullwidth"><select id="academic_year" name="academic_year">
+                        <?php foreach (($available_academic_years ?? []) as $year): ?>
+                        <?php $yearValue = is_array($year) ? ($year['academic_year'] ?? '') : $year; ?>
+                        <option value="<?= esc($yearValue) ?>" <?= ($filters['academic_year'] ?? $current_academic_year ?? '') === $yearValue ? 'selected' : '' ?>><?= esc($yearValue) ?></option>
+                        <?php endforeach; ?>
+                    </select></div></div></div>
+
+                    <div class="field"><label class="label">Classe *</label><div class="control"><div class="select is-fullwidth"><select id="class_id" name="class_id" required>
+                        <option value="">Sélectionner une classe</option>
+                        <?php foreach (($classes ?? []) as $class): ?>
+                        <option value="<?= $class['id'] ?>" <?= (string) old('class_id', (string) ($filters['class_id'] ?? '')) === (string) $class['id'] ? 'selected' : '' ?>><?= esc($class['name']) ?></option>
+                        <?php endforeach; ?>
+                    </select></div></div></div>
+
+                    <div class="field"><label class="label">Examen (optionnel)</label><div class="control"><div class="select is-fullwidth"><select id="exam_id" name="exam_id">
+                        <option value="">Tous les examens</option>
+                        <?php foreach (($exams ?? []) as $exam): ?>
+                        <option value="<?= $exam['id'] ?>" <?= (string) old('exam_id', (string) ($filters['exam_id'] ?? '')) === (string) $exam['id'] ? 'selected' : '' ?>><?= esc($exam['name']) ?> - <?= date('d/m/Y', strtotime($exam['exam_date'])) ?></option>
+                        <?php endforeach; ?>
+                    </select></div></div></div>
+
+                    <div class="field"><label class="label">Période</label><div class="control"><div class="select is-fullwidth"><select id="period" name="period">
+                        <option value="">Toutes les périodes</option>
+                        <?php foreach (($academicPeriods ?? []) as $periodKey => $periodLabel): ?>
+                        <option value="<?= esc($periodKey) ?>" <?= (string) old('period', (string) ($filters['period'] ?? '')) === (string) $periodKey ? 'selected' : '' ?>><?= esc($periodLabel) ?></option>
+                        <?php endforeach; ?>
+                    </select></div></div></div>
+
+                    <div class="field"><label class="label">Format</label><div class="control"><div class="select is-fullwidth"><select id="format" name="format">
+                        <option value="pdf" <?= old('format', 'pdf') == 'pdf' ? 'selected' : '' ?>>PDF</option>
+                        <option value="excel" <?= old('format') == 'excel' ? 'selected' : '' ?>>Excel</option>
+                        <option value="csv" <?= old('format') == 'csv' ? 'selected' : '' ?>>CSV</option>
+                    </select></div></div></div>
+                </div>
+
+                <div class="field mt-2 mb-2">
+                    <label class="checkbox mr-5"><input type="checkbox" name="include_rankings" value="1" <?= old('include_rankings') ? 'checked' : '' ?>> Inclure les classements</label>
+                    <label class="checkbox"><input type="checkbox" name="include_comments" value="1" <?= old('include_comments') ? 'checked' : '' ?>> Inclure les commentaires</label>
+                </div>
+
+                <div class="buttons mt-3 mb-0">
+                    <button type="submit" formaction="<?= base_url('admin/examens/report-cards/calculate') ?>" class="button is-warning is-light"><span class="icon is-small"><i class="fas fa-calculator"></i></span><span>Calculer Moyennes</span></button>
+                    <button type="submit" class="button btn-main"><span class="icon is-small"><i class="fas fa-file-pdf"></i></span><span>Générer les Bulletins</span></button>
+                    <a href="<?= base_url('admin/examens') ?>" class="button is-light">Annuler</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="rp-card">
+        <div class="rp-card-hdr"><div class="rp-card-title"><span class="b"><i class="fas fa-history"></i></span>Historique des Générations</div></div>
+        <div style="overflow-x:auto;">
+            <table class="pro-table">
+                <thead>
+                    <tr><th>Date</th><th>Classe</th><th>Période</th><th>Format</th><th>Élèves</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                    <?php if (!empty($generatedReports)): ?>
+                        <?php foreach ($generatedReports as $report): ?>
+                        <tr>
+                            <td><?= date('d/m/Y H:i', strtotime($report['generated_at'])) ?></td>
+                            <td><?= esc($report['class_name']) ?></td>
+                            <td><?= esc($report['period']) ?></td>
+                            <td><span class="tag is-info"><?= strtoupper($report['format']) ?></span></td>
+                            <td><?= esc($report['student_count']) ?></td>
+                            <td>
+                                <div class="buttons are-small mb-0">
+                                    <a href="<?= base_url('admin/examens/report-cards/download/' . $report['id']) ?>" class="button is-success"><span class="icon is-small"><i class="fas fa-download"></i></span></a>
+                                    <form method="post" action="<?= base_url('admin/examens/report-cards/delete/' . $report['id']) ?>" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer ce lot de bulletins ?');">
+                                        <?= csrf_field() ?>
+                                        <button type="submit" class="button is-danger is-light"><span class="icon is-small"><i class="fas fa-trash"></i></span></button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                    <tr><td colspan="6" class="has-text-centered"><span style="color:#aaa;">Aucun bulletin généré</span></td></tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<?= $this->endSection() ?>
